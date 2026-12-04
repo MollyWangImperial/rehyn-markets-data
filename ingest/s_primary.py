@@ -70,8 +70,29 @@ def federal_reserve(con):
             con.commit()
 
 
-def _treasury_csv(kind, first_year):
-    for year in range(first_year, dt.date.today().year + 1):
+# The same Treasury yields as published in the Federal Reserve's H.15 release, read when Treasury turns the
+# pipeline away (from 3 December 2026 it answered the Render worker with 404 while serving other addresses).
+# H.15 code: (series slug, Treasury's column name)
+H15_PAR = {
+    "RIFLGFCM01_N.B": ("1mo", "1 Mo"), "RIFLGFCM03_N.B": ("3mo", "3 Mo"), "RIFLGFCM06_N.B": ("6mo", "6 Mo"),
+    "RIFLGFCY01_N.B": ("1yr", "1 Yr"), "RIFLGFCY02_N.B": ("2yr", "2 Yr"), "RIFLGFCY03_N.B": ("3yr", "3 Yr"),
+    "RIFLGFCY05_N.B": ("5yr", "5 Yr"), "RIFLGFCY07_N.B": ("7yr", "7 Yr"), "RIFLGFCY10_N.B": ("10yr", "10 Yr"),
+    "RIFLGFCY20_N.B": ("20yr", "20 Yr"), "RIFLGFCY30_N.B": ("30yr", "30 Yr"),
+}
+H15_REAL = {
+    "RIFLGFCY05_XII_N.B": "5yr", "RIFLGFCY07_XII_N.B": "7yr", "RIFLGFCY10_XII_N.B": "10yr",
+    "RIFLGFCY20_XII_N.B": "20yr", "RIFLGFCY30_XII_N.B": "30yr",
+}
+
+
+def first_year(con, series_id, default):
+    """Years already held are not fetched again; the latest one is, for late revisions."""
+    row = con.execute("SELECT max(date) FROM ts_obs WHERE series_id=?", (series_id,)).fetchone()
+    return int(row[0][:4]) if row and row[0] else default
+
+
+def treasury_csv(kind, first):
+    for year in range(first, dt.date.today().year + 1):
         r = fetch(
             f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all",
             params={"type": kind, "field_tdr_date_value": year, "page": "", "_format": "csv"},
@@ -79,18 +100,34 @@ def _treasury_csv(kind, first_year):
         yield from csv.DictReader(io.StringIO(r.text))
 
 
+def h15_yields(codes, first):
+    """{H.15 code: [(date, value)]} from the year first on."""
+    r = fetch("https://www.federalreserve.gov/datadownload/Output.aspx", params={"rel": "H15", "filetype": "zip"}, timeout=300)
+    got = _sdmx(r.content, set(codes))
+    return {c: [(d, v) for d, v in got.get(c) or [] if d >= f"{first}-01-01"] for c in codes}
+
+
 def treasury_curves(con):
     with Run(con, "treasury_curves") as run_:
         real, bills = {}, {}
-        for row in _treasury_csv("daily_treasury_real_yield_curve", 2003):
-            d = dt.datetime.strptime(row.pop("Date"), "%m/%d/%Y").date().isoformat()
-            for tenor, v in row.items():
-                real.setdefault(tenor.lower().replace(" ", ""), []).append((d, v))
-        for row in _treasury_csv("daily_treasury_bill_rates", 2002):
-            d = dt.datetime.strptime(row.pop("Date"), "%m/%d/%Y").date().isoformat()
-            for col, v in row.items():
-                if "COUPON" in col.upper():
-                    bills.setdefault(col.split()[0], []).append((d, v))
+        start = first_year(con, "ust:real_10yr", 2003)
+        try:
+            for row in treasury_csv("daily_treasury_real_yield_curve", start):
+                d = dt.datetime.strptime(row.pop("Date"), "%m/%d/%Y").date().isoformat()
+                for tenor, v in row.items():
+                    real.setdefault(tenor.lower().replace(" ", ""), []).append((d, v))
+        except RuntimeError as e:
+            run_.note(f"real yields from Federal Reserve H.15, Treasury unavailable: {e}")
+            real = {H15_REAL[c]: rows for c, rows in h15_yields(H15_REAL, start).items()}
+        try:
+            for row in treasury_csv("daily_treasury_bill_rates", first_year(con, "ust:bill_4wk", 2002)):
+                d = dt.datetime.strptime(row.pop("Date"), "%m/%d/%Y").date().isoformat()
+                for col, v in row.items():
+                    if "COUPON" in col.upper():
+                        bills.setdefault(col.split()[0], []).append((d, v))
+        except RuntimeError as e:
+            # H.15 carries bills on a discount basis only, so the coupon equivalents wait for Treasury.
+            run_.note(f"bill rates not updated, Treasury unavailable: {e}")
         for tenor, rows in real.items():
             run_.rows += upsert_series(con, f"ust:real_{tenor}", "rates_treasury", f"US Treasury {tenor} real yield", "Percent", "Daily", rows, US, "Rates")
         for weeks, rows in bills.items():

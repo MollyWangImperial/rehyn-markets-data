@@ -9,6 +9,7 @@ import openpyxl
 import xlrd
 
 from core import Run, fetch, restricted, upsert_series
+from s_primary import H15_PAR, first_year, h15_yields, treasury_csv
 
 # FRED code, title, units, frequency, topic
 FRED = [
@@ -114,17 +115,16 @@ def fred(con):
 
 def treasury(con):
     with Run(con, "treasury") as run_:
-        this_year = dt.date.today().year
+        start = first_year(con, "ust:10yr", 1990)
         cols = {}
-        for year in range(1990, this_year + 1):
-            r = fetch(
-                f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all",
-                params={"type": "daily_treasury_yield_curve", "field_tdr_date_value": year, "page": "", "_format": "csv"},
-            )
-            for row in csv.DictReader(io.StringIO(r.text)):
+        try:
+            for row in treasury_csv("daily_treasury_yield_curve", start):
                 d = dt.datetime.strptime(row.pop("Date"), "%m/%d/%Y").date().isoformat()
                 for tenor, v in row.items():
                     cols.setdefault(tenor, []).append((d, v))
+        except RuntimeError as e:
+            run_.note(f"par yields from Federal Reserve H.15, Treasury unavailable: {e}")
+            cols = {H15_PAR[c][1]: rows for c, rows in h15_yields(H15_PAR, start).items()}
         for tenor, rows in cols.items():
             slug = tenor.lower().replace(" ", "").replace(".", "_")
             run_.rows += upsert_series(con, f"ust:{slug}", "rates_treasury", f"US Treasury {tenor} par yield", "Percent",
