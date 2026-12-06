@@ -1,0 +1,31 @@
+# Posts what was pushed to main to the Slack channel #rehyn-progress, grouped by the part of the product it concerns
+# (ops/progress/progress.py, the same script as in Rehyn-Markets). It reads only the push itself, uses no AI and costs
+# $0.00. Nothing is sent while the secret is unset, and Slack failing never fails the run.
+#
+# Secret (repository settings, Secrets and variables, Actions), typed in by the account owner:
+#   SLACK_PROGRESS_WEBHOOK_URL   the incoming webhook of the Slack channel #rehyn-progress (the same as in Rehyn-Markets)
+name: Progress to Slack
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/progress
+      - name: Post the pushed changes
+        continue-on-error: true
+        env:
+          SLACK_PROGRESS_WEBHOOK_URL: ${{ secrets.SLACK_PROGRESS_WEBHOOK_URL }}
+          PROGRESS_LABEL: Rehyn Markets data pipeline
+          PROGRESS_DEFAULT: Data and sources
+        run: python3 ops/progress/progress.py
