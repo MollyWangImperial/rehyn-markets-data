@@ -16,7 +16,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = (ROOT / "data" / "rehyn_markets.db").as_posix()
 EMPTY = ("px_daily", "px_action", "ref_index_member", "ref_listing", "pos_short_volume", "ev_event", "geo_prediction",
-         "x_asset_metric", "x_regime", "x_event_return", "x_price_flag", "cat_quality", "cat_run", "cat_gdelt_done")
+         "x_asset_metric", "x_regime", "x_event_return", "x_price_flag", "cat_quality", "cat_run", "cat_gdelt_done", "cat_fsds_done")
 # Hosted: no fee, no next step owed to the owner (such as a permission to ask for), and a tier that allows reuse.
 HOSTED = "licence_fee='None' AND coalesce(licence_route,'')='' AND tier IN ('OPEN','TERMS') AND table_name IS NOT NULL AND rows>0"
 PART = 45 * 1024 * 1024

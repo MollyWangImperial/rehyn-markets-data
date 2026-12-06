@@ -78,6 +78,8 @@ D = [
     # Companies
     dict(id="co_financials", category_id="companies", name="Reported financials", blurb="25 line items per company from XBRL. Each figure keeps its first reported value and date, so backtests avoid look-ahead.",
          table_name="co_fact", date_col="period_end", **SEC),
+    dict(id="co_segments", category_id="companies", name="Revenue by region and segment", blurb="Each company's revenue by country or region and by business segment, yearly and quarterly from 2009, with the total. Each figure keeps its first reported value and date, so backtests avoid look-ahead.",
+         table_name="co_segment", date_col="period_end", **SEC),
     dict(id="co_filings", category_id="companies", name="Filing index", blurb="Recent filings with form, date, 8-K items and a link to the document.", table_name="co_filing", date_col="filed", **SEC),
     dict(id="co_insider", category_id="companies", name="Insider transactions", blurb="Form 3, 4 and 5 trades by officers and directors, last 12 quarters.", table_name="co_insider_tx", date_col="tx_date", **SEC),
 
@@ -302,7 +304,7 @@ FIELDS = ("id", "category_id", "name", "blurb", "table_name", "row_filter", "dat
 #   sentiment  the news sentiment run reads or writes it (s_sentiment.py); its results live in rehyn-sentiment-molly
 #   newsfeed   the live news feed, which collects its own headlines and keeps them in rehyn-newsfeed, so no dataset has it yet
 #   database   the Database page shows it, from the public edition
-SCENARIO_TABLES = {"ts_obs", "co_fact", "co_filing", "co_insider_tx", "co_fund_holding", "pos_cot", "doc_release", "nw_article", "nw_event",
+SCENARIO_TABLES = {"ts_obs", "co_fact", "co_segment", "co_filing", "co_insider_tx", "co_fund_holding", "pos_cot", "doc_release", "nw_article", "nw_event",
                    "geo_conflict_event", "geo_sanction", "geo_sanction_list", "geo_quake", "ref_sec_ticker"}
 SENTIMENT_SETS = {"live_sentiment", "live_sentiment_items", "geo_gdelt_events", "events_wiki", "docs_fed", "docs_federal_register"}
 

@@ -72,6 +72,9 @@ SOURCES = [
       url="https://www.sec.gov/edgar", terms="https://www.sec.gov/about/privacy-information", licence="OPEN"),
     S(id="sec_insider", name="Insider transactions", publisher="SEC EDGAR", module="s_companies", fn="insider", run="sec_insider", cadence="weekly", status="active", datasets=["co_insider"], sec=True,
       url="https://www.sec.gov/edgar", terms="https://www.sec.gov/about/privacy-information", licence="OPEN"),
+    S(id="sec_segments", name="Revenue by geography and business segment", publisher="SEC EDGAR", module="s_segments", fn="segments", run="sec_segments", cadence="monthly", status="active", datasets=["co_segments"], sec=True,
+      url="https://www.sec.gov/data-research/sec-markets-data/financial-statement-data-sets", terms="https://www.sec.gov/about/privacy-information", licence="OPEN",
+      note="From the quarterly Financial Statement Data Sets: revenue facts split by the Geographical or BusinessSegments axis, first and latest reported."),
     S(id="sec_13f", name="Fund holdings (13F)", publisher="SEC EDGAR", module="s_open", fn="holdings", run="sec_13f", cadence="monthly", status="active", datasets=["co_holdings"], sec=True,
       url="https://www.sec.gov/data-research/sec-markets-data/form-13f-data-sets", terms="https://www.sec.gov/about/privacy-information", licence="OPEN"),
 

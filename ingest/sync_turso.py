@@ -32,6 +32,7 @@ LEVELS = {
     "ts_series": ["dataset_id"],
     "co_fact": ["symbol", "substr(period_end,1,4)"],
     "co_filing": ["symbol", "substr(filed,1,7)"],
+    "co_segment": ["symbol", "substr(period_end,1,4)"],
     "co_insider_tx": ["symbol", "substr(filed,1,7)"],
     "co_fund_holding": ["period", "manager"],
     "nw_article": ["dataset_id", "substr(published,1,7)", "substr(published,1,10)"],

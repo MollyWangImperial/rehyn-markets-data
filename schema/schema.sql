@@ -154,6 +154,26 @@ CREATE TABLE IF NOT EXISTS co_fact(
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS ix_fact_symbol ON co_fact(symbol, concept, period_end);
 
+CREATE TABLE IF NOT EXISTS co_segment(
+  cik INTEGER NOT NULL,
+  symbol TEXT,
+  axis TEXT NOT NULL,          -- geography, business, or total for the undivided figure
+  member TEXT NOT NULL,        -- as filed, without its namespace, such as CN, AsiaPacific or GreaterChinaSegment
+  label TEXT,                  -- the member in words
+  tag TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  months INTEGER NOT NULL,     -- 3 for a quarter, 12 for a year
+  value REAL,                  -- as last reported
+  first_value REAL,            -- as first reported
+  first_filed TEXT,
+  first_form TEXT,
+  first_accession TEXT,
+  last_filed TEXT,
+  PRIMARY KEY(cik, axis, member, tag, period_end, months)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ix_segment_symbol ON co_segment(symbol, period_end);
+CREATE TABLE IF NOT EXISTS cat_fsds_done(quarter TEXT PRIMARY KEY, facts INTEGER, done_at TEXT);
+
 CREATE TABLE IF NOT EXISTS co_filing(
   accession TEXT PRIMARY KEY,
   cik INTEGER NOT NULL,

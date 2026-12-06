@@ -33,7 +33,7 @@ import checkin  # noqa: E402
 import quota  # noqa: E402
 
 LIMIT = {"gdelt": 3 * 3600, "sec_facts": 3 * 3600, "sec_filings": 2 * 3600, "wiki_events": 2 * 3600, "news_sentiment": 3 * 3600,
-         "census_trade": 3 * 3600}   # its first load reads eleven years and takes about two hours
+         "census_trade": 3 * 3600, "sec_segments": 3 * 3600}   # its first load reads eleven years and takes about two hours
 DEFAULT_LIMIT = 3600
 # The GDELT headline archive is rate limited (429) and can run for hours, so it runs last with a short limit: the
 # rebuild, the public edition and the copy to Turso never wait on it. What it fetches is in the next day's rebuild.
