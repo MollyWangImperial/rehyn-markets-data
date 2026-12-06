@@ -50,12 +50,29 @@ def category(message, files, default):
     return best
 
 
-def summary(message, limit=140):
+def summary(message, limit=None):
+    """The commit's whole first line, cleaned; cut at a word with " ..." only when a limit is asked for."""
     line = clean(message.strip().splitlines()[0] if message.strip() else "(no message)")
-    if len(line) <= limit:
+    if limit is None or len(line) <= limit:
         return line
     cut = line[:limit].rsplit(" ", 1)[0].rstrip(",;:")
     return cut + " ..."
+
+
+SECTION = 2900   # Slack refuses a section over 3,000 characters
+BLOCKS = 50      # and a message over 50 blocks
+
+
+def _pieces(row):
+    """A row as it is, or, for one longer than a whole section, split at words into section-sized pieces."""
+    if len(row) <= SECTION - 100:
+        return [row]
+    out, rest = [], row
+    while len(rest) > SECTION - 100:
+        cut = rest[:SECTION - 100].rsplit(" ", 1)[0]
+        out.append(cut)
+        rest = "  " + rest[len(cut):].lstrip()
+    return out + [rest]
 
 
 def _esc(s):
@@ -80,23 +97,40 @@ def build(event, label, default):
     where = f"By {_esc(who)}, {when}" + (f", <{compare}|see all changes>" if compare else "")
     blocks = [{"type": "header", "text": {"type": "plain_text", "text": title[:150]}},
               {"type": "context", "elements": [{"type": "mrkdwn", "text": where}]}]
-    lines_text = [title]
+    # The notification text stays short: the title and how many changes each part had.
+    fallback = title + ". " + ", ".join(f"{name}: {len(groups[name])}" for name in dict.fromkeys(order) if name in groups)
+    # Every commit's whole first line. A group too long for one section goes on in the next, under the same heading;
+    # one block is kept back for the note on what did not fit in Slack's 50.
+    sections, shown = [], 0
+    full = False
     for name in dict.fromkeys(order):
-        if name not in groups:
+        if name not in groups or full:
             continue
-        rows = [f"- <{c.get('url', '')}|{c.get('id', '')[:7]}> {_esc(summary(c.get('message', '')))}" for c in groups[name]]
-        text, shown = f"*{name}*", 0
-        for r in rows:
-            if len(text) + len(r) + 1 > 2900:
+        text = f"*{name}*"
+        for c in groups[name]:
+            row = f"- <{c.get('url', '')}|{c.get('id', '')[:7]}> {_esc(summary(c.get('message', '')))}"
+            before, done = text, len(sections)
+            for piece in _pieces(row):
+                if len(text) + 1 + len(piece) > SECTION:
+                    if len(blocks) + len(sections) + 2 >= BLOCKS:
+                        full = True
+                        break
+                    sections.append(text)
+                    text = f"*{name}*"
+                text += "\n" + piece
+            if full:
+                # A commit is shown whole or not at all: undo the part of it already laid out.
+                del sections[done:]
+                text = before
                 break
-            text, shown = text + "\n" + r, shown + 1
-        if shown < len(rows):
-            text += f"\n- and {len(rows) - shown} more"
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": text}})
-        lines_text.append(f"{name}: " + "; ".join(summary(c.get("message", ""), 80) for c in groups[name]))
-        if len(blocks) >= 48:
-            break
-    return "\n".join(lines_text)[:2900], blocks
+            shown += 1
+        if text != f"*{name}*":
+            sections.append(text)
+    blocks += [{"type": "section", "text": {"type": "mrkdwn", "text": t}} for t in sections]
+    if shown < n:
+        more = f"And {n - shown} more change{'s' if n - shown > 1 else ''}" + (f": <{compare}|see all changes>." if compare else ".")
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": more}]})
+    return fallback[:SECTION], blocks
 
 
 def post(url, payload):
