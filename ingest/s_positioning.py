@@ -68,7 +68,8 @@ def short_volume(con, days=120):
 
 
 def pageviews(con, top=200):
-    """Daily Wikipedia views since 2015 for the largest assets and the attention topics."""
+    """Daily Wikipedia views since 2015 for the largest assets and the attention topics. A page first seen gets its whole
+    history; a page already held gets the days since its last reading (a week of overlap, in case Wikimedia revises)."""
     with Run(con, "wiki_pageviews") as run_:
         assets = con.execute(
             """SELECT a.symbol, a.name, a.wiki_title FROM ref_asset a
@@ -77,13 +78,17 @@ def pageviews(con, top=200):
                WHERE a.wiki_title IS NOT NULL ORDER BY a.asset_class<>'Equity' DESC, v.dollars DESC LIMIT ?""", (top,)
         ).fetchall()
         items = [(t, None) for t in U.ATTENTION_TOPICS] + [(a["wiki_title"], a["symbol"]) for a in assets]
-        have = {r[0] for r in con.execute("SELECT series_id FROM ts_series WHERE dataset_id='attention_wiki'")}
-        items = [i for i in items if f"wiki:{i[0]}" not in have]
+        have = {r[0]: r[1] for r in con.execute("SELECT series_id, last_date FROM ts_series WHERE dataset_id='attention_wiki'")}
+        # Wikimedia publishes a day's views the next day, so a page whose last reading is yesterday is up to date.
+        yesterday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+        items = [i for i in dict.fromkeys(items) if (have.get(f"wiki:{i[0]}") or "") < yesterday]
         end = dt.date.today().strftime("%Y%m%d")
         missed = 0
         for title, symbol in items:
             page = quote(title.replace(" ", "_"), safe="")
-            url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/{page}/daily/20150701/{end}"
+            last = have.get(f"wiki:{title}")
+            start = (dt.date.fromisoformat(last[:10]) - dt.timedelta(days=7)).strftime("%Y%m%d") if last else "20150701"
+            url = f"https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/{page}/daily/{start}/{end}"
             r = fetch(url, ok_404=True, retries=2)
             if r is None:
                 missed += 1
