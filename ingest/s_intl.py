@@ -6,6 +6,7 @@ provided they add no extra charge for users. New York Fed reference rates may be
 FHFA, USGS and Census data are US government works. Each series title names the country and the measure in plain words,
 so the agent's find_series can match a question such as "German inflation" or "Turkish lira".
 """
+import contextlib
 import csv
 import datetime as dt
 import io
@@ -286,6 +287,62 @@ NYFED = [
     ("unsecured/effr", "EFFR", "Effective Federal Funds Rate (EFFR), New York Fed"),
     ("unsecured/obfr", "OBFR", "Overnight Bank Funding Rate (OBFR)"),
 ]
+
+
+def _boe(code):
+    """A Bank of England statistical database series, daily, as [(date, value)]."""
+    text = fetch("https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp",
+                 params={"csv.x": "yes", "Datefrom": "01/Jan/1979", "Dateto": "now", "SeriesCodes": code, "CSVF": "TN", "UsingCodes": "Y", "VPD": "Y", "VFD": "N"},
+                 timeout=180).content.decode("utf-8-sig", "replace")
+    out = []
+    for line in text.splitlines()[1:]:
+        day, _, value = line.partition(",")
+        with contextlib.suppress(ValueError):
+            out.append((dt.datetime.strptime(day.strip(), "%d %b %Y").date().isoformat(), value.strip()))
+    return out
+
+
+def _bundesbank(key):
+    """A Bundesbank time series, daily, as [(date, value)]; days without a value are left out."""
+    text = fetch(f"https://api.statistiken.bundesbank.de/rest/data/{key}", params={"format": "csv", "lang": "en"}, timeout=180).content.decode("utf-8-sig", "replace")
+    return [(d, v) for d, v, *_ in csv.reader(io.StringIO(text)) if re.fullmatch(r"\d{4}-\d\d-\d\d", d) and v not in (".", "")]
+
+
+def _mof(tenor):
+    """Japan's Ministry of Finance JGB benchmark yields for one tenor: the whole history and the current month."""
+    out = {}
+    for name in ("historical/jgbcme_all.csv", "jgbcme.csv"):
+        text = fetch(f"https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/{name}", timeout=180).content.decode("utf-8-sig", "replace")
+        rows = list(csv.reader(io.StringIO(text)))
+        head = next((i for i, r in enumerate(rows) if r and r[0].strip() == "Date"), None)
+        if head is None or tenor not in rows[head]:
+            continue
+        col = rows[head].index(tenor)
+        for r in rows[head + 1:]:
+            with contextlib.suppress(ValueError, IndexError):
+                y, m, d = (int(x) for x in r[0].strip().split("/"))
+                out[dt.date(y, m, d).isoformat()] = r[col].strip()
+    return sorted((d, v) for d, v in out.items() if v not in ("-", ""))
+
+
+def gov_yields(con):
+    """Ten-year government bond yields for the UK, Germany and Japan, daily, from the central bank or finance ministry
+    that publishes each (14 December 2026: the scenario AI's voters name these as the centre of UK, euro and Japanese rate
+    scenarios, and the EODHD plan has no government bonds). The AI service reads them as UK10Y, DE10Y and JP10Y."""
+    with Run(con, "gov_yields") as run_:
+        missing = []
+        for sid, title, country, got in (
+                ("boe:gilt_10y", "UK 10 year gilt nominal par yield, Bank of England", "United Kingdom", lambda: _boe("IUDMNPY")),
+                ("buba:bund_10y", "German 10 year Federal securities yield (Svensson curve), Bundesbank", "Germany",
+                 lambda: _bundesbank("BBSIS/D.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A")),
+                ("mof:jgb_10y", "Japan 10 year JGB benchmark yield, Ministry of Finance", "Japan", lambda: _mof("10Y"))):
+            rows = got()
+            if not rows or not _current(rows):
+                missing.append(sid)
+                continue
+            run_.rows += upsert_series(con, sid, "rates_gov", title, "Percent", "Daily", rows, country, "Rates")
+        con.commit()
+        _require(con, run_, missing)
 
 
 def nyfed_rates(con):

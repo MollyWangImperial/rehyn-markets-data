@@ -40,6 +40,7 @@ STEPS = {
     "wgi": ("s_world", "governance"),
     "sec_tickers": ("s_world", "sec_tickers"),
     "tic": ("s_world", "tic"),
+    "gov_yields": ("s_intl", "gov_yields"),
     "chokepoints": ("s_world", "chokepoints"),
     "eia_world": ("s_world", "eia_world"),
     "crops": ("s_world", "crops"),
