@@ -12,16 +12,19 @@ Settings come from data/collector.env (git-ignored), one KEY=value per line:
   CENSUS_API_KEY      free key for the Census trade API (census_trade); the environment is read first
 
 Each source runs in its own process with a time limit, so one failure cannot stop the rest. GDELT's headline archive
-runs last with a 20 minute limit. The run ends with a check-in naming any source, step or sync that failed.
+runs last with a 20 minute limit. A source that fails is tried again 10 minutes later; only one that fails twice is a
+problem. The run ends with a check-in naming any source, step or sync that failed, with what the site answered.
 A summary of every run is appended to data/daily/<date>.log and recorded in cat_run as step 'daily'.
 """
 import argparse
 import datetime as dt
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -39,6 +42,25 @@ DEFAULT_LIMIT = 3600
 # rebuild, the public edition and the copy to Turso never wait on it. What it fetches is in the next day's rebuild.
 LAST = {"gdelt": 20 * 60}
 MIN_FREE_GB = 5
+# A source that fails is tried once more after this wait, from this same worker, so the alert already says whether the
+# failure was temporary and what the site answered: nobody needs to sign in to Render to find out.
+RETRY_WAIT = 10 * 60
+HINTS = ((r"\b401\b", "the site refused access (401): its public access code or rules may have changed"),
+         (r"\b403\b", "the site refused access (403): it may now block this server or need a new access code"),
+         (r"\b404\b", "the address was not found (404): the file has probably moved"),
+         (r"\b429\b", "the site is limiting requests (429)"),
+         (r"\b5\d\d\b.*Error|Error.*\b5\d\d\b", "the site had a server error"),
+         (r"(?i)timed? ?out", "the site did not answer in time"),
+         (r"ConnectionError|NameResolution|Max retries", "the site could not be reached"))
+
+
+def hint(result):
+    """A plain reason for a failed source, from the error's last line."""
+    return next((why for pattern, why in HINTS if re.search(pattern, result)), "")
+
+
+def failed(result):
+    return result != "ok" and not result.startswith("skipped") and "time limit" not in result
 
 
 def settings():
@@ -92,6 +114,28 @@ def step(cmd, log, limit, env=None):
     return f"exit {p.returncode}" + (f": {last[:200]}" if last else "")
 
 
+def retry(first, cfg, log, run_, problems, wait=None):
+    """Tries each failed source once more after RETRY_WAIT. One that works is only noted in the log; one that fails
+    again goes into the check-in with both answers and a likely reason, which the watchdog sends to the team."""
+    wait = RETRY_WAIT if wait is None else wait
+    log.write(f"--- {len(first)} failed source(s), trying again in {wait // 60} minutes\n")
+    log.flush()
+    time.sleep(wait)
+    for sid, (s, before, at) in first.items():
+        log.write(f"--- {sid} (second try)\n")
+        log.flush()
+        after = run_source(s, cfg, log)
+        if after == "ok":
+            run_.note(f"{sid}: ok on the second try, {wait // 60} min after it failed ({before})")
+            continue
+        run_.note(f"{sid}: {after}")
+        same = re.sub(r"\d{2}:\d{2}(:\d{2})?", "", before) == re.sub(r"\d{2}:\d{2}(:\d{2})?", "", after)
+        why = hint(after) or hint(before)
+        problems.append(f"{sid} failed twice from the Render worker, at {at:%H:%M} UTC and {wait // 60} min later "
+                        f"({'the same error both times, so it is not a passing outage' if same else 'first: ' + before + '; then'}: {after})"
+                        + (f". Likely: {why}" if why else ""))
+
+
 def collect(args, cfg, log, run_, con, now):
     """The whole run. Returns the problems found, for the check-in."""
     problems = []
@@ -103,13 +147,19 @@ def collect(args, cfg, log, run_, con, now):
             problems.append(f"{what} ({result})")
 
     picked = [s for s in SOURCES if s["status"] == "active" and s["module"] and (s["id"] in args.only if args.only else due(con, s, now))]
+    first = {}
     for s in [s for s in picked if s["id"] not in LAST]:
         log.write(f"--- {s['id']}\n")
         log.flush()
         result = run_source(s, cfg, log)
+        if failed(result):
+            first[s["id"]] = (s, result, dt.datetime.now(dt.timezone.utc))
+            continue
         # A source still waiting for its first key is listed in the log, but does not turn the whole run into a failure
         # alert every day. Once it has collected, a missing key is a problem like any other.
         note(s["id"], result, waiting=bool(s.get("keys")) and result.startswith("skipped") and last_ok(con, s["run"]) is None)
+    if first:
+        retry(first, cfg, log, run_, problems)
     for mod, fn in AFTER:
         log.write(f"--- {mod}.{fn}\n")
         log.flush()
