@@ -3,6 +3,8 @@
   the request watcher (request_job.py --watch)   all the time, restarted if it stops
   the news sentiment run (sentiment_job.py)      every 15 minutes, skipped while the last one is still going
   the daily collector (daily.py)                 at 06:30 London time
+  the price top-up (prices_job.py)               every three hours from 00:20 UTC; the first run after a US close does
+                                                 the work and the others stop at once (moved from GitHub Actions)
 
   python -I ingest/worker.py
 
@@ -117,6 +119,18 @@ def next_daily(now):
     return at if at > local else dt.datetime.combine(local.date() + dt.timedelta(days=1), DAILY_AT, ZONE)
 
 
+PRICES_EVERY_H, PRICES_MINUTE = 3, 20
+
+
+def next_prices(now):
+    """The next of 00:20, 03:20, 06:20 ... UTC after now."""
+    at = now.astimezone(dt.timezone.utc).replace(minute=PRICES_MINUTE, second=0, microsecond=0)
+    at = at.replace(hour=at.hour - at.hour % PRICES_EVERY_H)
+    while at <= now:
+        at += dt.timedelta(hours=PRICES_EVERY_H)
+    return at
+
+
 def stop(*_):
     stopping.set()
 
@@ -138,7 +152,9 @@ def main():
             stopping.wait(10)
     last_sentiment, watcher_back = 0.0, 0.0
     daily_at = next_daily(dt.datetime.now(dt.timezone.utc))
-    say(f"sentiment every {EVERY // 60} minutes; next daily run {daily_at.isoformat()}")
+    # The first price run is soon after a start, so a deploy never waits three hours for a close it could store now.
+    prices_at = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=2)
+    say(f"sentiment every {EVERY // 60} minutes; next daily run {daily_at.isoformat()}; prices every {PRICES_EVERY_H} hours")
     while not stopping.is_set():
         now = time.time()
         if not busy("watcher") and now >= watcher_back:
@@ -151,6 +167,10 @@ def main():
             if not busy("daily"):
                 start("daily", "daily.py")
             daily_at = next_daily(dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1))
+        if dt.datetime.now(dt.timezone.utc) >= prices_at:
+            if not busy("prices"):
+                start("prices", "prices_job.py")
+            prices_at = next_prices(dt.datetime.now(dt.timezone.utc))
         stopping.wait(5)
     say("stopping")
     for p in children.values():

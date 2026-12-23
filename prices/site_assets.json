@@ -1,0 +1,23 @@
+{
+  "_note": "Each id the site uses and the stored series behind it. Listed one by one on purpose: matching by ticker alone gives the wrong asset (BTC is also a US fund, KC a US share). 1/ means the pair is stored the other way round. series: is a public series; its values are levels or yields, not prices of a fund.",
+  "assets": {
+    "NVDA": "NVDA.US", "QQQ": "QQQ.US", "XAU": "XAUUSD.FOREX", "XOM": "XOM.US", "LMT": "LMT.US", "AAPL": "AAPL.US", "IWM": "IWM.US", "BTC": "BTC-USD.CC",
+    "USD/COP": "USDCOP.FOREX", "ERJ": "EMBJ.US", "BRENT": "series:eia:RBRTEd", "EC": "EC.US", "GXG": "COLO.US", "CIB": "CIB.US", "EWZ": "EWZ.US", "MELI": "MELI.US",
+    "EQNR": "EQNR.US", "OXY": "OXY.US", "CVX": "CVX.US", "DAL": "DAL.US", "CCL": "CCL.US", "RYAAY": "RYAAY.US", "INR/USD": "1/USDINR.FOREX", "DOW": "DOW.US",
+    "GFS": "GFS.US", "INTC": "INTC.US", "CHF/USD": "1/USDCHF.FOREX", "TSM": "TSM.US", "HSI": "HSI.INDX", "TWD/USD": "1/USDTWD.FOREX", "DHI": "DHI.US",
+    "DXY": "DXY.INDX", "USD/JPY": "USDJPY.FOREX", "SCHW": "SCHW.US", "KRE": "KRE.US", "BA.": "BA.LSE", "EEM": "EEM.US", "SX5E": "SX5E.INDX",
+    "EUR/USD": "EURUSD.FOREX", "MU": "MU.US", "VRT": "VRT.US", "SMH": "SMH.US", "XLU": "XLU.US", "XLP": "XLP.US", "TLT": "TLT.US", "XLI": "XLI.US", "SPY": "SPY.US",
+    "FRO": "FRO.US", "NUE": "NUE.US", "STLD": "STLD.US", "GPC": "GPC.US", "VIXY": "VIXY.US", "RHM": "RHM.XETRA", "HO": "HO.PA", "LDO": "FINMY.US", "KC": "COFF.LSE", "ETN": "ETN.US",
+    "CEG": "CEG.US", "AMAT": "AMAT.US", "ASML": "ASML.US", "GEV": "GEV.US", "PWR": "PWR.US", "QUAL": "QUAL.US", "TER": "TER.US", "ROK": "ROK.US", "FANUY": "FANUY.US",
+    "HSAI": "HSAI.US", "DBC": "DBC.US", "TIP": "TIP.US", "AUD/USD": "AUDUSD.FOREX", "BRL/USD": "1/USDBRL.FOREX", "ETH": "ETH-USD.CC", "MSTR": "MSTR.US", "JNJ": "JNJ.US",
+    "PG": "PG.US", "KO": "KO.US", "PEP": "PEP.US", "V": "V.US", "COST": "COST.US", "MSFT": "MSFT.US", "LIN": "LIN.US", "URTH": "URTH.US", "ISF": "ISF.LSE", "GLD": "GLD.US",
+    "AGG": "AGG.US",
+    "^SPX": "GSPC.INDX", "^NDX": "NDX.INDX", "^N225": "N225.INDX", "^VIX": "VIX.INDX", "^US10Y": "series:ust:10yr", "GBP/USD": "GBPUSD.FOREX"
+  },
+  "standins": { "KC": "the WisdomTree Coffee fund, which holds coffee futures", "LDO": "Leonardo’s US-traded ADR", "GXG": "its successor fund, COLO", "ERJ": "its current ticker, EMBJ", "BRENT": "the Brent spot price (EIA), carried forward by the BNO Brent oil fund’s daily moves until the EIA publishes the days since its last reading", "XAU": "spot gold by day, and the GLD fund’s moves by the hour" },
+  "hours": { "XAU": "GLD.US" },
+  "follow": { "BRENT": "BNO.US" },
+  "missing": { "US2Y": "A yield, not the price of something that can be held." },
+  "starts": { "ISF": 20011022 },
+  "currency": { "BA.LSE": "GBX", "ISF.LSE": "GBX", "RHM.XETRA": "EUR", "HO.PA": "EUR" }
+}

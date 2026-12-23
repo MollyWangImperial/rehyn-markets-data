@@ -36,3 +36,16 @@ services:
       # Free key for the Census trade API (census_trade); without it that one source is skipped.
       - key: CENSUS_API_KEY
         sync: false
+      # The daily price top-up (ingest/prices_job.py), moved from the personal-prices repository's GitHub Actions. The
+      # same values as that repository's secrets: the EODHD API token, rehyn-prices-personal's address and a read and
+      # write token for it alone, and rehyn-prices-licensed's address and a read and write token for it alone.
+      - key: EODHD_API_KEY
+        sync: false
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: SITE_DB_URL
+        sync: false
+      - key: SITE_DB_TOKEN
+        sync: false

@@ -17,6 +17,8 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 \
  && pip install -r requirements-worker.txt
 
 COPY ingest ingest
+# The daily price top-up's scripts (ingest/prices_job.py).
+COPY prices prices
 COPY schema schema
 
 ENTRYPOINT ["tini", "--"]
