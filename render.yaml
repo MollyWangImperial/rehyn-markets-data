@@ -49,3 +49,7 @@ services:
         sync: false
       - key: SITE_DB_TOKEN
         sync: false
+      # A free key for the EIA's data interface (eia.gov/opendata/register.php). The EIA's website refuses this worker's
+      # network, so Brent spot is read through the interface; without the key the spreadsheet is tried, and fails here.
+      - key: EIA_API_KEY
+        sync: false

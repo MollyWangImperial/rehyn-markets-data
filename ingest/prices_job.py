@@ -11,7 +11,8 @@ does not stop the ones after it, as in the workflow. Each scheduled run checks i
 job "prices".
 
 Settings, from the service's environment: EODHD_API_KEY, TURSO_URL and TURSO_TOKEN (rehyn-prices-personal, read and
-write), SITE_DB_URL and SITE_DB_TOKEN (rehyn-prices-licensed, read and write). Without the first three nothing runs.
+write), SITE_DB_URL and SITE_DB_TOKEN (rehyn-prices-licensed, read and write), and EIA_API_KEY for Brent spot (the
+EIA's website refuses this network; its data interface does not). Without the first three nothing runs.
 The weekly DoltHub refresh stays on GitHub Actions: it downloads tables of up to 3 GB, which the worker has no room for.
 """
 import os

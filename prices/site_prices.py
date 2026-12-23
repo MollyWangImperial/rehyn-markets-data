@@ -85,6 +85,28 @@ def fetch(url):
 
 
 def brent():
+    """Brent spot by day, [(date, price)] in date order. From the EIA's data interface when EIA_API_KEY is set: the EIA's
+    website refuses some networks, the Render worker's among them (23 December 2026), while the interface answers them.
+    Without a key, or when the interface fails, from the EIA's spreadsheet as before."""
+    key = os.environ.get("EIA_API_KEY", "").strip()
+    if key:
+        try:
+            return brent_api(key)
+        except Exception as x:  # noqa: BLE001 - the spreadsheet is tried next
+            print(f"eia:RBRTEd: the EIA data interface failed ({type(x).__name__}); trying the spreadsheet", flush=True)
+    return brent_sheet()
+
+
+def brent_api(key):
+    import urllib.parse
+    query = urllib.parse.urlencode({"api_key": key, "frequency": "daily", "data[0]": "value", "facets[series][]": "RBRTE",
+                                    "sort[0][column]": "period", "sort[0][direction]": "desc", "length": 5000})
+    rows = json.loads(fetch(f"https://api.eia.gov/v2/petroleum/pri/spt/data/?{query}"))["response"]["data"]
+    out = {dt.date.fromisoformat(r["period"]): float(r["value"]) for r in rows if r.get("value") not in (None, "")}
+    return sorted(out.items())
+
+
+def brent_sheet():
     import xlrd
     book = xlrd.open_workbook(file_contents=fetch("https://www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls"))
     sheet, out = book.sheet_by_name("Data 1"), []
