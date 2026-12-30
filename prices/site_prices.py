@@ -93,7 +93,14 @@ def brent():
         try:
             return brent_api(key)
         except Exception as x:  # noqa: BLE001 - the spreadsheet is tried next
-            print(f"eia:RBRTEd: the EIA data interface failed ({type(x).__name__}); trying the spreadsheet", flush=True)
+            # The EIA's own answer (an invalid key, or a refused network) without the key, so the log says which.
+            said = ""
+            if hasattr(x, "code") and hasattr(x, "read"):
+                try:
+                    said = f" {x.code}: {x.read()[:200].decode('utf-8', 'replace')}"
+                except Exception:  # noqa: BLE001 - only the log loses the detail
+                    said = f" {x.code}"
+            print(f"eia:RBRTEd: the EIA data interface failed ({type(x).__name__}{said.replace(key, '[key]')}); trying the spreadsheet", flush=True)
     return brent_sheet()
 
 

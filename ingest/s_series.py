@@ -150,22 +150,52 @@ def ecb_fx(con):
         con.commit()
 
 
+def eia_api(code, key):
+    """The series' latest 5,000 values from the EIA's data interface, by its old series id (PET.RBRTE.D): the EIA's website
+    refuses the Render worker's network (HTTP 403 since 23 December 2026). Raises RuntimeError with the EIA's own answer,
+    without the key, so the log says whether the key or the network was refused."""
+    sid = f"{'NG' if code.startswith(('RNG', 'NW2')) else 'PET'}.{code[:-1]}.{code[-1].upper()}"
+    r = fetch_eia(f"https://api.eia.gov/v2/seriesid/{sid}", key)
+    rows = r.json()["response"]["data"]
+    return [(str(x["period"])[:10], x["value"]) for x in rows if x.get("value") not in (None, "")]
+
+
+def fetch_eia(url, key):
+    from core import _session
+    r = _session.get(url, params={"api_key": key, "length": 5000, "sort[0][column]": "period", "sort[0][direction]": "desc"},
+                     headers={"User-Agent": "Mozilla/5.0 (Rehyn Markets data refresh)", "Accept": "application/json"}, timeout=90)
+    if r.status_code != 200:
+        raise RuntimeError(f"data interface answered {r.status_code}: {r.text[:200].replace(key, '[key]')}")
+    return r
+
+
 def eia(con):
+    """EIA spot prices and weekly supply. With EIA_API_KEY each series comes from the EIA's data interface first, and from
+    the website's spreadsheet only when the interface fails; both answers go into the run's notes."""
+    import os
+    key = os.environ.get("EIA_API_KEY", "").strip()
     with Run(con, "eia") as run_:
         for code, title, units in EIA:
             folder = "ng" if code.startswith(("RNG", "NW2")) else "pet"
-            try:
-                r = fetch(f"https://www.eia.gov/dnav/{folder}/hist_xls/{code}.xls")
-            except RuntimeError as e:
-                run_.note(f"{code}: {e}")
-                continue
-            book = xlrd.open_workbook(file_contents=r.content)
-            sheet = book.sheet_by_name("Data 1")
-            rows = []
-            for i in range(3, sheet.nrows):
-                cell, val = sheet.cell(i, 0), sheet.cell(i, 1).value
-                if cell.ctype == xlrd.XL_CELL_DATE and val != "":
-                    rows.append((xlrd.xldate_as_datetime(cell.value, book.datemode).date().isoformat(), val))
+            rows, why = None, []
+            if key:
+                try:
+                    rows = eia_api(code, key)
+                except Exception as e:  # noqa: BLE001 - the spreadsheet is tried next
+                    why.append(f"interface {e}")
+            if rows is None:
+                try:
+                    r = fetch(f"https://www.eia.gov/dnav/{folder}/hist_xls/{code}.xls")
+                except RuntimeError as e:
+                    run_.note(f"{code}: {'; '.join(why + [f'spreadsheet {e}'])}" if why else f"{code}: {e}")
+                    continue
+                book = xlrd.open_workbook(file_contents=r.content)
+                sheet = book.sheet_by_name("Data 1")
+                rows = []
+                for i in range(3, sheet.nrows):
+                    cell, val = sheet.cell(i, 0), sheet.cell(i, 1).value
+                    if cell.ctype == xlrd.XL_CELL_DATE and val != "":
+                        rows.append((xlrd.xldate_as_datetime(cell.value, book.datemode).date().isoformat(), val))
             run_.rows += upsert_series(con, f"eia:{code}", "commodity_eia", title, units, "Weekly" if code.endswith("w") else "Daily", rows, "United States" if code.endswith("w") else None, "Energy")
         con.commit()
 
