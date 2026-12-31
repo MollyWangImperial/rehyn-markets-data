@@ -7,9 +7,12 @@ Each run:
   2. refreshes our non-US assets one by one;
   3. downloads the whole history again for any asset with a split or dividend since the last run, or whose stored
      adjustment moved, because those change every earlier adjusted close;
-  4. adds US stocks and ETFs listed since the last run;
+  4. adds US stocks and ETFs listed since the last run, and the shares abroad in listings_abroad.json not stored yet;
   5. refreshes the last week of hourly bars for our assets.
 Days and hours that have not finished are left for the next run. Rows that did not change are not written.
+
+  python prices/eodhd_daily.py            the top-up
+  python prices/eodhd_daily.py --abroad   only step 4's shares abroad: adds those not stored yet, with their whole history
 
 Environment: EODHD_API_KEY, TURSO_URL (https://...turso.io) and TURSO_TOKEN (read and write, this database only).
 Keys are never printed. Uses the Python standard library only.
@@ -19,6 +22,7 @@ import datetime as dt
 import http.client
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -34,6 +38,8 @@ OVERLAP = 8          # calendar days taken again each run, so late corrections a
 MAX_GAP = 40         # a longer silence needs a full download, not a top-up
 MAX_CALLS = 30_000   # stop well before the plan's 100,000 a day if something loops
 MAX_FAILED = 0.02    # the run counts as failed when more than this share of assets failed
+ABROAD = pathlib.Path(__file__).resolve().parent / "listings_abroad.json"
+ABROAD_TYPES = {"Common Stock"}
 NOW = dt.datetime.now(dt.timezone.utc)
 TODAY = NOW.date()
 calls = {"n": 0}
@@ -159,9 +165,12 @@ def by_year(fresh):
     return keyed
 
 
-def whole(code, info=None):
-    """Downloads one asset's whole daily history and replaces what is stored. Returns the rows written."""
+def whole(code, info=None, empty_ok=True):
+    """Downloads one asset's whole daily history and replaces what is stored. Returns the rows written. A new asset
+    (info given) is listed even before it has a close, unless empty_ok is False."""
     rows = finished(get(f"eod/{code}", **{"from": "1985-01-01"}))
+    if not rows and not empty_ok:
+        raise RuntimeError("no daily prices")
     if not rows and info is None:
         return 0
     years = {}
@@ -189,6 +198,42 @@ def many(work, items, failed, workers=6):
             except Exception as e:  # noqa: BLE001
                 failed[str(futures[f])] = str(e)[:150]
     return total
+
+
+def abroad_wanted():
+    """The shares abroad to hold, from listings_abroad.json: {code: [name, type, exchange, currency]}. A whole exchange
+    named there is read from EODHD's list of its listings (one API call), keeping the listing types it names."""
+    m = json.loads(ABROAD.read_text(encoding="utf-8"))
+    out = {c: [v.get("name"), v.get("type"), v.get("exchange"), v.get("currency")] for c, v in (m.get("codes") or {}).items()}
+    for ex, how in (m.get("exchanges") or {}).items():
+        types = set((how or {}).get("types") or ABROAD_TYPES)
+        for r in get(f"exchange-symbol-list/{ex}") or []:
+            code = f"{r.get('Code')}.{ex}"
+            if r.get("Code") and r.get("Type") in types and code not in out:
+                out[code] = [r.get("Name"), r.get("Type"), ex, r.get("Currency")]
+    return out
+
+
+def add_abroad(known, failed):
+    """Adds the listed shares abroad that are not stored yet, each with its whole daily history (one API call each). From
+    then on the top-up refreshes them with the other non-US assets. Returns (assets added, Turso rows written)."""
+    new = {c: info for c, info in abroad_wanted().items() if c not in known}
+    n = many(lambda c: whole(c, new[c], empty_ok=False), sorted(new), failed)
+    return len([c for c in new if c not in failed]), n
+
+
+def abroad_only():
+    """python prices/eodhd_daily.py --abroad: only the shares abroad, at once, without waiting for the next top-up."""
+    missing = [k for k in ("EODHD_API_KEY", "TURSO_URL", "TURSO_TOKEN") if not os.environ.get(k, "").strip()]
+    if missing:
+        sys.exit("not set: " + ", ".join(missing))
+    failed = {}
+    added, n = add_abroad({c for c, *_ in turso([("SELECT code FROM eodhd_asset", [])])[0]}, failed)
+    for code, why in failed.items():
+        print("  failed:", code, why)
+    say(f"shares abroad: {added} added, {n:,} Turso rows, {len(failed)} failed")
+    if failed:
+        sys.exit(1)
 
 
 def market_day(when):
@@ -293,6 +338,9 @@ def main():
     n = many(lambda c: whole(c, new[c]), sorted(new), failed)
     rows_written += n
     say(f"new listings: {len(new)}")
+    added, n = add_abroad(known, failed)
+    rows_written += n
+    say(f"shares abroad from listings_abroad.json: {added} added")
 
     # Hourly bars for our assets, a week at a time.
     start = dt.datetime.combine(since - dt.timedelta(days=2), dt.time(), dt.timezone.utc)
@@ -331,4 +379,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    abroad_only() if "--abroad" in sys.argv else main()

@@ -1,0 +1,8 @@
+{
+  "_note": "Shares listed abroad that the daily top-up (eodhd_daily.py) adds to rehyn-prices-personal with their whole daily history, once each, when they are not stored yet. After that they are topped up with the other non-US assets. The AI service offers them by search and measures them on scenario cards (ai-service/prices.py catalog). China's A-shares start with one example, Kweichow Moutai (owner, 31 December 2026); the rest follow only once the owner has seen it work. 'exchanges' takes a whole EODHD exchange (SHG, SHE) and the listing types to add from it, and is empty until then. The onshore yuan is listed so the yuan prices can always be turned into dollars; it is already stored where the site's currencies are.",
+  "codes": {
+    "600519.SHG": { "name": "Kweichow Moutai Co Ltd", "type": "Common Stock", "exchange": "SHG", "currency": "CNY" },
+    "USDCNY.FOREX": { "name": "USD/CNY", "type": "Currency", "exchange": "FOREX", "currency": "CNY" }
+  },
+  "exchanges": {}
+}

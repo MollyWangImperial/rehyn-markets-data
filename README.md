@@ -29,6 +29,7 @@ python -I server/app.py 3040
 | `web/library.css`, `web/library.js` | Additions for this page. |
 | `tests/questions.py` | 59 real questions through the engine. |
 | `tests/status.py` | Row counts and size on disk. |
+| `tests/prices_abroad.py` | The price top-up's shares abroad (`prices/listings_abroad.json`), offline against stand-ins. |
 
 ## Table prefixes
 
