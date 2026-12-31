@@ -45,6 +45,7 @@ MIN_FREE_GB = 5
 # A source that fails is tried once more after this wait, from this same worker, so the alert already says whether the
 # failure was temporary and what the site answered: nobody needs to sign in to Render to find out.
 RETRY_WAIT = 10 * 60
+OUTAGE_DAYS = 7   # how long a publisher's own server errors are noted before they are reported
 HINTS = ((r"\b401\b", "the site refused access (401): its public access code or rules may have changed"),
          (r"\b403\b", "the site refused access (403): it may now block this server or need a new access code"),
          (r"\b404\b", "the address was not found (404): the file has probably moved"),
@@ -131,6 +132,14 @@ def retry(first, cfg, log, run_, problems, wait=None):
         run_.note(f"{sid}: {after}")
         same = re.sub(r"\d{2}:\d{2}(:\d{2})?", "", before) == re.sub(r"\d{2}:\d{2}(:\d{2})?", "", after)
         why = hint(after) or hint(before)
+        # The publisher's own servers answering with an error both times (BIS on 30 December 2026: every address 503, from
+        # the worker and from elsewhere) is their outage, not ours: noted, not alerted, while the source last worked within
+        # OUTAGE_DAYS. A longer outage is reported, and the data officer reports the source's readings growing old.
+        last = last_ok(run_.con, s["run"]) if hasattr(run_, "con") else None
+        if same and re.search(r"\b5\d\d\b", after) and last and (dt.datetime.now(dt.timezone.utc) - last).days < OUTAGE_DAYS:
+            run_.note(f"{sid}: the publisher's servers answered with an error both times; their outage, so not reported "
+                      f"(it last worked {last:%d %b}, reported after {OUTAGE_DAYS} days)")
+            continue
         problems.append(f"{sid} failed twice from the Render worker, at {at:%H:%M} UTC and {wait // 60} min later "
                         f"({'the same error both times, so it is not a passing outage' if same else 'first: ' + before + '; then'}: {after})"
                         + (f". Likely: {why}" if why else ""))
