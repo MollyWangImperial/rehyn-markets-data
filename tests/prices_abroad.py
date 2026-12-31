@@ -18,7 +18,8 @@ MOUTAI = [{"date": "2001-08-27", "open": 34.51, "high": 37.78, "low": 32.85, "cl
 SHG = [{"Code": "600519", "Name": "Kweichow Moutai Co Ltd", "Type": "Common Stock", "Currency": "CNY"},
        {"Code": "510300", "Name": "Huatai-PB CSI 300 ETF", "Type": "ETF", "Currency": "CNY"},
        {"Code": "601318", "Name": "Ping An Insurance", "Type": "Common Stock", "Currency": "CNY"},
-       {"Code": "900901", "Name": "INESA Intelligent Tech B", "Type": "Common Stock", "Currency": "USD"}]
+       {"Code": "900901", "Name": "INESA Intelligent Tech B", "Type": "Common Stock", "Currency": "USD"},
+       {"Code": "508000", "Name": "HuaAn Zhangjiang Everbright Park REIT", "Type": "Common Stock", "Currency": "CNY"}]
 
 
 # The listed codes alone, without the whole exchanges.
@@ -92,15 +93,15 @@ def test_a_code_without_prices_is_not_stored():
 
 
 def test_a_whole_exchange_adds_its_yuan_common_stocks_only():
-    # The ETF and the dollar B-share are left out; Ping An is stored already.
-    db, asked = stand_in({"codes": {}, "exchanges": {"SHG": {"types": ["Common Stock"], "currency": "CNY"}}}, stored=("601318.SHG",))
+    # The ETF, the dollar B-share and the REIT fund are left out; Ping An is stored already.
+    db, asked = stand_in({"codes": {}, "exchanges": {"SHG": {"types": ["Common Stock"], "currency": "CNY", "skip": ["508", "9"]}}}, stored=("601318.SHG",))
     assert e.add_abroad(codes(db), {}) == (1, 3)
     assert asked == ["exchange-symbol-list/SHG", "eod/600519.SHG"] and codes(db) == {"600519.SHG", "601318.SHG"}
 
 
 def test_the_whole_a_share_market_is_shanghai_and_shenzhen_in_yuan():
     m = json.loads(LISTED.read_text(encoding="utf-8"))
-    assert m["exchanges"] == {ex: {"types": ["Common Stock"], "currency": "CNY"} for ex in ("SHG", "SHE")}
+    assert m["exchanges"] == {"SHG": {"types": ["Common Stock"], "currency": "CNY", "skip": ["508", "9"]}, "SHE": {"types": ["Common Stock"], "currency": "CNY", "skip": ["18", "2"]}}
 
 
 if __name__ == "__main__":

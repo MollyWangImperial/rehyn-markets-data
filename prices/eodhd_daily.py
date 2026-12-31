@@ -204,15 +204,17 @@ def abroad_wanted():
     """The shares abroad to hold, from listings_abroad.json: {code: [name, type, exchange, currency]}. A whole exchange
     named there is read from EODHD's list of its listings (one API call), keeping the listing types it names and, when
     it names one, only the listings in that money (CNY keeps China's A-shares and leaves out its B-shares, which
-    Shanghai quotes in dollars and Shenzhen in Hong Kong dollars)."""
+    Shanghai quotes in dollars and Shenzhen in Hong Kong dollars), leaving out the codes that start as its skip list
+    says (EODHD lists China's REIT funds, 508 in Shanghai and 18 in Shenzhen, and two Shenzhen B-shares, 2, as stocks)."""
     m = json.loads(ABROAD.read_text(encoding="utf-8"))
     out = {c: [v.get("name"), v.get("type"), v.get("exchange"), v.get("currency")] for c, v in (m.get("codes") or {}).items()}
     for ex, how in (m.get("exchanges") or {}).items():
         types = set((how or {}).get("types") or ABROAD_TYPES)
         money = (how or {}).get("currency")
+        skip = tuple((how or {}).get("skip") or ())
         for r in get(f"exchange-symbol-list/{ex}") or []:
             code = f"{r.get('Code')}.{ex}"
-            if r.get("Code") and r.get("Type") in types and (not money or r.get("Currency") == money) and code not in out:
+            if r.get("Code") and r.get("Type") in types and (not money or r.get("Currency") == money) and not (skip and str(r["Code"]).startswith(skip)) and code not in out:
                 out[code] = [r.get("Name"), r.get("Type"), ex, r.get("Currency")]
     return out
 
